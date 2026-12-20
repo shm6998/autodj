@@ -21,50 +21,27 @@ from .models import Track
 
 
 def _plan(tracks: list[Track], arc: str, bpm_range: str | None = None):
-    from .sequencer.planner import Planner, PlannerConfig
-    rng = tuple(float(x) for x in bpm_range.split("-")) if bpm_range else None
-    return Planner(PlannerConfig(arc=arc, bpm_range=rng)).plan(tracks)
+    from .service import make_plan, parse_bpm_range
+    return make_plan(tracks, arc, parse_bpm_range(bpm_range))
+
+
+def _log(msg: str) -> None:
+    print(msg, file=sys.stderr)
 
 
 def _local_tracks(folder: str) -> list[Track]:
-    from .analysis.cache import analyze_tracks
-    from .sources.local import LocalSource
-    src = LocalSource(folder)
-    pl = src.load_playlist(str(src.root))
-
-    def prog(i, t, err):
-        msg = f"  ! {t.label}: {err}" if err else f"  {i + 1}/{len(pl.tracks)} {t.label}: " \
-              f"{t.features.bpm:.1f} BPM {t.features.camelot} energy {t.features.energy:.2f}"
-        print(msg, file=sys.stderr)
-
-    return analyze_tracks(pl.tracks, progress=prog)
+    from .service import analyze_folder
+    return analyze_folder(folder, _log)
 
 
 def _spotify_tracks(ref: str, music_folder: str | None) -> list[Track]:
-    from .analysis.providers import (GetSongBPMProvider, OverridesProvider,
-                                     ReccoBeatsProvider, enrich)
-    from .sources.spotify import SpotifySource, parse_playlist_ref
-    pl = SpotifySource().load_playlist(parse_playlist_ref(ref))
-    print(f"Imported '{pl.name}': {len(pl.tracks)} tracks", file=sys.stderr)
-    tracks = pl.tracks
-    if music_folder:
-        from .sources.matcher import match_tracks
-        local = _local_tracks(music_folder)
-        m = match_tracks(tracks, local)
-        for t in tracks:
-            if t.id in m:
-                t.features = m[t.id].features
-                t.path = m[t.id].path
-                t.hints["features_source"] = "local-analysis"
-        print(f"Matched {len(m)} tracks to local files", file=sys.stderr)
-    missing = enrich(tracks, [OverridesProvider(), ReccoBeatsProvider(), GetSongBPMProvider()],
-                     log=lambda s: print(s, file=sys.stderr))
+    from .service import import_spotify
+    _, tracks, missing = import_spotify(ref, music_folder, _log)
     if missing:
-        print(f"No tempo data for {len(missing)} tracks (left out; add them to "
-              f"~/.autodj/overrides.json):", file=sys.stderr)
+        _log(f"No tempo data for {len(missing)} tracks (left out; add them to ~/.autodj/overrides.json):")
         for t in missing:
-            print(f"  {t.id}  {t.label}", file=sys.stderr)
-    return [t for t in tracks if t.features]
+            _log(f"  {t.id}  {t.label}")
+    return tracks
 
 
 def _devices(args):
@@ -121,11 +98,9 @@ def main(argv: list[str] | None = None) -> int:
         plan = _plan(_spotify_tracks(args.playlist, args.music_folder), args.arc, args.bpm_range)
         print(plan.summary())
         if args.save:
-            from .player.spotify_player import plan_uris
-            from .sources.spotify import SpotifySource
-            pid = SpotifySource().save_as_playlist(plan_uris(plan), args.save,
-                                                   f"AutoDJ {args.arc} set from {args.playlist}")
-            print(f"Saved: https://open.spotify.com/playlist/{pid}")
+            from .service import save_plan_to_spotify
+            url = save_plan_to_spotify(plan, args.save, f"AutoDJ {args.arc} set")
+            print(f"Saved: {url}")
             print("Open it in Spotify and tap 'Mix' once so Spotify blends the transitions.")
         if args.cmd == "spotify-play":
             from .player.spotify_player import SoloistPlayer, WebApiPlayer

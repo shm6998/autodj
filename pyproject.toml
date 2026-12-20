@@ -6,11 +6,14 @@ requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "scipy>=1.10", "soundfile>=0.12", "mutagen>=1.46"]
 
 [project.optional-dependencies]
-playback = ["sounddevice>=0.4.6"]
+playback = ["sounddevice>=0.4.6", "websockets>=12"]
 dev = ["pytest>=7"]
 
 [project.scripts]
 autodj = "autodj.cli:main"
+
+[project.gui-scripts]
+autodj-app = "autodj.gui:main"
 
 [build-system]
 requires = ["setuptools>=61"]

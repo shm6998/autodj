@@ -16,7 +16,20 @@ the audio itself (BPM, beat grid, key, energy) and renders real beat-matched
 transitions: phrase-aligned 8-bar overlaps, tempo ramps, bass swap. Output
 goes to 1-3 speakers at once with per-speaker delay, trim and drift correction.
 
-## Setup (Windows)
+## The app (easiest)
+
+Download **AutoDJ.exe** (built automatically by GitHub Actions: Actions ->
+"Build Windows app" -> latest run -> AutoDJ-windows) and double-click it.
+
+* **Spotify tab:** Log in -> paste a playlist link -> Plan my set -> Save to
+  Spotify -> open it and tap **Mix** once.
+* **Speakers tab:** tick up to 3 paired speakers, Test speakers, Auto-sync with mic.
+* **My files tab:** pick a folder of music you own -> Plan + play (beat-matched,
+  on all ticked speakers).
+
+Build it yourself: `packaging\build_windows.bat`.
+
+## Setup for the command line (Windows)
 
     py -m pip install -e .[playback]
     set AUTODJ_SPOTIFY_CLIENT_ID=<client id>      # see below

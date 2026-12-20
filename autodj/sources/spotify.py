@@ -42,7 +42,9 @@ class SpotifyAuth:
     def __init__(self, client_id: str | None = None,
                  redirect_uri: str = "http://127.0.0.1:8888/callback",
                  token_file: Path = TOKEN_FILE):
-        self.client_id = client_id or os.environ.get("AUTODJ_SPOTIFY_CLIENT_ID", "")
+        from .. import config
+        self.client_id = (client_id or os.environ.get("AUTODJ_SPOTIFY_CLIENT_ID")
+                          or config.get("spotify_client_id", ""))
         self.redirect_uri = redirect_uri
         self.token_file = Path(token_file)
         self.token: dict | None = None
@@ -81,6 +83,15 @@ class SpotifyAuth:
             pass
         return tok
 
+    @property
+    def logged_in(self) -> bool:
+        return bool(self.token and self.token.get("refresh_token"))
+
+    def logout(self) -> None:
+        self.token = None
+        if self.token_file.exists():
+            self.token_file.unlink()
+
     def login(self, open_browser: bool = True, timeout: float = 300) -> dict:
         """Interactive login: opens the browser and catches the redirect locally."""
         if not self.client_id:
@@ -103,7 +114,14 @@ class SpotifyAuth:
                 pass
 
         srv = http.server.HTTPServer((parsed.hostname, parsed.port or 80), Handler)
-        th = threading.Thread(target=srv.handle_request, daemon=True)
+        srv.timeout = timeout
+
+        def serve():  # ignore stray requests (e.g. /favicon.ico) until the callback arrives
+            deadline = time.time() + timeout
+            while "code" not in result and "error" not in result and time.time() < deadline:
+                srv.handle_request()
+
+        th = threading.Thread(target=serve, daemon=True)
         th.start()
         url = self.authorize_url(challenge, state)
         print(f"Open this URL to log in to Spotify:\n{url}")
